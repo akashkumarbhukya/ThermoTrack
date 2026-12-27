@@ -1,39 +1,69 @@
 # ThermoTrack
 
-Real-time CPU, GPU, SSD, and RAM monitoring with trend analysis, thermal alerts, forecasts, and recommendations. The public repository contains two separate editions under `CBP/`.
+ThermoTrack monitors PC temperatures and estimates how warm the CPU, GPU and storage drive could get in **5, 10 and 30 minutes** if the current workload continues.
 
-## Edition 1 — Original educational project
+[Windows releases](https://github.com/akashkumarbhukya/ThermoTrack/releases) · [Desktop source](Desktop/app) · [Tests](Desktop/tests) · [Dependencies and credits](Desktop/Dependencies.md)
 
-`CBP/Original_Project/` preserves the original Python collector, HTML dashboard, MATLAB analysis, and launch/support files. On Windows, `START_ORIGINAL_THERMOTRACK.bat` starts its launcher flow. The original version expects the established LibreHardwareMonitor sensor provider on `http://127.0.0.1:8085/data.json`, plus its original Python and MATLAB setup.
+**Windows x64 · C# · .NET 8 · Experimental alpha**
 
-## Edition 2 — Single Windows desktop application
+## Getting started
 
-`CBP/ThermoTrack_Single_Application/` contains the WinForms/WebView2 shell, embedded LibreHardwareMonitor library, bundled Python numerical-analysis worker, dashboard, installer configuration, tests, and Windows build scripts. The intent is one user-facing desktop application without manually opening MATLAB, a Python terminal, a separate LibreHardwareMonitor window, or its HTTP endpoint.
+1. Open **Windows releases** above and select the Windows x64 preview.
+2. Under **Assets**, download `ThermoTrack.exe`.
+3. The preview is unsigned and requests administrator access to read hardware sensors. Only run it if you trust the source.
+4. Open **Overview** for live graphs, **Forecasts** for estimates or **All sensors** to search readings and session ranges. Close the window to stop monitoring.
 
-The standalone edition is configured for standard-user execution and per-user installation. Some low-level sensors may be unavailable under standard-user permissions or on particular hardware/firmware/driver combinations. Missing or invalid readings must be reported as unavailable, not fabricated.
+The single-file build includes the runtime and LibreHardwareMonitorLib. It runs without separate installations of Python, MATLAB or the LibreHardwareMonitor application. Some CPU sensors may require the PawnIO driver. Hardware support varies.
 
-## Apply the corrected source to an existing local Git checkout
+## What the app shows
 
-Extract this source package to a separate folder (for example, Downloads), then double-click `APPLY_THERMOTRACK_FIXES.cmd` in the extracted folder (or run `APPLY_THERMOTRACK_FIXES.ps1` from PowerShell). The helper preserves the target checkout's `.git` metadata, makes a backup branch and stashes existing uncommitted changes before aligning local `main` to GitHub `origin/main`, copies the source files, and pushes a new commit to the expected GitHub remote. It does not force-push; the previous local commit remains on the backup branch. If the helper reports an error, stop and inspect the message instead of manually deleting `.git`.
+- CPU, GPU and drive temperatures, GPU hotspot, RAM usage and the five busiest accessible CPU processes.
+- Heating rates and estimates of when a component might reach its configured critical temperature.
+- Visual warnings, optional sounds and suggestions for reducing thermal load.
 
-The bundled-analysis smoke test sends a blank line before a valid JSON request to check that the worker ignores blank protocol lines and emits exactly one JSON response for the real request. The smoke test continues to fail the build on worker errors, invalid JSON, missing sensor values being fabricated, or invalid predictions.
+Processing is local. Recent samples stay in memory. ThermoTrack leaves shutdown and process control to the user.
 
-## Build and download the Windows application
+## How the project evolved
 
-For a local build on Windows 10/11 x64, install .NET 8 SDK, Python 3.11 x64, and Inno Setup 6 on the build machine, then run PowerShell from the repository root:
+### 1. Original computational mathematics project
+
+The first version used LibreHardwareMonitor to read sensors, Python to collect data, MATLAB to analyse it and a browser dashboard to display results. The earlier implementations remain under [CBP](CBP/).
+
+![Original Python, MATLAB and browser architecture](Desktop/docs/original.webp)
+
+### 2. How temperature forecasting works
+
+The model fits a differential equation to recent temperature, load and power readings using least squares.
+
+$$
+\frac{dT}{dt}=\beta_0+\beta_1 L+\beta_2 P+\beta_3 T
+$$
+
+Here, T is temperature, L is utilization and P is power. For storage, the model uses drive activity and omits power. It needs at least 20 valid samples with changing temperature. The desktop version evaluates the constant-input solution when the model is stable and uses a linear trend as a fallback.
+
+Bisection and Newton–Raphson estimate threshold crossing times for the thermal model. PCA, SVD, curve fitting and a separate thermal balance model provide supporting analysis.
+
+![Numerical methods and forecast calculations](Desktop/docs/mathematics.webp)
+
+### 3. Standalone Windows edition
+
+The current edition combines collection, calculations and a Windows Forms dashboard in one process. It targets one sample per second, retains up to 300 samples, analyses the most recent 120 and plots up to 60.
+
+![Windows x64 application architecture](Desktop/docs/windows.webp)
+
+## Testing and limitations
+
+[21 synthetic checks passed](Desktop/docs/synthetic-tests.txt), including a known heating curve, missing data and alert thresholds. The Windows interface, hardware compatibility, sound and real-world forecast accuracy still need validation. [Hardware validation record](Desktop/docs/validation.md)
+
+Changes in workload or cooling can change the outcome. The fit score describes historical data. It does not measure forecast accuracy. Alert thresholds are prototype settings and may differ from manufacturer limits.
+
+## Build from source
+
+With the .NET 8 SDK installed, run these commands from the repository root.
 
 ```powershell
-./CBP/ThermoTrack_Single_Application/build/build_windows.ps1
+dotnet run --project Desktop/tests
+dotnet publish Desktop/app -c Release -o publish
 ```
 
-GitHub Actions workflow: `.github/workflows/build-windows.yml`. Open **Actions → Build ThermoTrack Windows installer**. After a successful run, download the `ThermoTrack-Windows-Installer-x64` artifact. Use the commit/run status, not the existence of source files, to determine whether an installer was built.
-
-A successful CI build does not verify sensor access on every PC. Test the installer on Windows hardware and compare CPU/GPU/SSD readings with the original working version before calling a release complete.
-
-## Privacy, limitations, and safety
-
-The collector keeps a maximum of 300 recent samples in RAM and clears the sample history when the app closes. Diagnostic logs store initialization/build/runtime errors but do not record the sampled temperature history. Sensor access depends on hardware, firmware, drivers, and permissions. Thermal thresholds are advisory prototypes; check manufacturer specifications. ThermoTrack does not automatically kill processes or shut down the computer.
-
-## Licensing
-
-See root `LICENSE`, `CBP/LICENSE`, and `CBP/ThermoTrack_Single_Application/THIRD_PARTY_NOTICES.md`. Third-party components retain their own license terms.
+The Windows x64 executable is written to `publish/ThermoTrack.exe`. The older build instructions and scripts under CBP apply to earlier editions.
