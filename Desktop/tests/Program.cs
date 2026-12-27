@@ -1,0 +1,28 @@
+using static System.Math;
+int count = 0;
+void Check(bool ok, string name) { if (!ok) throw new Exception(name); Console.WriteLine("PASS " + name); count++; }
+const double missing = double.NaN;
+Sample Row(double t, double cpu = 50, double gpu = 40, double drive = 35, double hot = 48) => new(t, [cpu, gpu, drive], [20, 15, 10, 45], [20, 10, 0], hot);
+Check(new Analysis([Row(0, missing, missing, missing, missing)]).Level == -1, "Unavailable");
+Check(new Analysis([Row(0)]).Level == 0, "Normal");
+Check(new Analysis([Row(0, 75)]).Level == 1, "Watch");
+Check(new Analysis([Row(0, 85)]).Level == 2, "Warning");
+Check(new Analysis([Row(0, 95)]).Level == 3, "Critical");
+Check(new Analysis([Row(0, hot: 105)]).Level == 3, "GPU hotspot");
+Check(new Analysis([Row(0, gpu: 88)]).Models[1].Bis == 0, "GPU critical");
+Check(new Analysis([Row(0, drive: 75)]).Models[2].Newton == 0, "Drive critical");
+var h = Enumerable.Range(0, 120).Select(i => Row(i, 105 - 65 * Exp(-.003 * i), 45 + Sin(i), 40 + i * .01)).ToArray();
+var result = new Analysis(h);
+var f = result.Models[0];
+Check(double.IsNaN(new Analysis(h[..19]).Models[0].Future[0]), "Warmup");
+Check(double.IsNaN(new Analysis(h).Models[1].Bis), "No crossing");
+Check(Abs(f.Bis - f.Newton) < .01, "Two independent root solvers");
+Check(Abs(f.Bis - (Log(6.5) / .003 - 119)) < 2, "Threshold time");
+foreach (var (t, i) in new[] { (300, 0), (600, 1), (1800, 2) }) Check(Abs(f.Future[i] - (105 - 65 * Exp(-.003 * (119 + t)))) < .1, "ODE " + t);
+Check(Abs(result.Models[2].Rate - .01) < 1e-8, "Slope");
+Check(result.Models[2].Error < 1e-8, "RMSE");
+Check(result.Pca.Contains("PC1"), "SVD");
+Check(result.Balance.Contains("Stable matrix"), "Coupling");
+Check(double.IsNaN(new Analysis(Enumerable.Range(0, 60).Select(i => Row(i)).ToArray()).Models[0].Future[0]), "Flat data");
+Check(double.IsNaN(new Analysis(h.Select(s => s with { Power = [missing, 10, 0] }).ToArray()).Models[0].Future[0]), "No CPU power");
+Console.WriteLine(count + " passed");

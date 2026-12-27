@@ -1,0 +1,22 @@
+PASS Unavailable
+PASS Normal
+PASS Watch
+PASS Warning
+PASS Critical
+PASS GPU hotspot
+PASS GPU critical
+PASS Drive critical
+PASS Warmup
+PASS No crossing
+PASS Two independent root solvers
+PASS Threshold time
+PASS ODE 300
+PASS ODE 600
+PASS ODE 1800
+PASS Slope
+PASS RMSE
+PASS SVD
+PASS Coupling
+PASS Flat data
+PASS No CPU power
+21 passed
